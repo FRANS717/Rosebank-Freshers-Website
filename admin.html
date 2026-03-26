@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Event Admin Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body { font-family: Arial; margin:0; background: #0f172a; color: white; text-align:center; }
+    input, button { padding: 12px; margin: 10px; border-radius: 8px; border:none; font-size:1em; }
+    button { background: #16a34a; color:white; cursor:pointer; }
+
+    /* Dashboard Cards */
+    .cards { display:flex; justify-content:space-around; flex-wrap:wrap; padding:20px; }
+    .card { background:#1e293b; padding:25px; border-radius:10px; text-align:center; width:30%; margin:5px; }
+    .card h3 { font-size:2em; margin:0; }
+    .card p { margin:5px 0 0 0; font-size:1em; color:#a1a1aa; }
+
+    /* Table */
+    .table-container { overflow-x:auto; padding:10px; }
+    table { width:100%; background:white; color:black; border-collapse:collapse; }
+    th, td { padding:10px; border-bottom:1px solid #ddd; text-align:center; }
+    th { background:#111827; color:white; position:sticky; top:0; }
+    tr:hover { background:#f1f5f9; }
+
+    /* Alerts */
+    .alert { position:fixed; top:10px; left:10px; right:10px; padding:15px; border-radius:10px; font-size:1em; z-index:999; color:white; }
+
+    /* Mobile */
+    @media (max-width: 500px) { .card { width:90%; } }
+  </style>
+</head>
+
+<body>
+
+<h2>📊 Event Dashboard</h2>
+
+<div class="cards">
+  <div class="card">
+    <h3 id="total">0</h3>
+    <p>Total Tickets</p>
+  </div>
+  <div class="card">
+    <h3 id="used">0</h3>
+    <p>Used Tickets</p>
+  </div>
+  <div class="card">
+    <h3 id="remaining">0</h3>
+    <p>Remaining Tickets</p>
+  </div>
+</div>
+
+<div>
+  <button onclick="exportCSV()">📥 Export CSV</button>
+</div>
+
+<!-- Ticket Table -->
+<div class="table-container">
+  <input type="text" id="search" placeholder="🔍 Search Ticket ID" style="width:95%; padding:10px; border-radius:8px; border:none; margin-bottom:10px;">
+  <table>
+    <thead>
+      <tr>
+        <th>ID</th>
+        <th>Type</th>
+        <th>Used</th>
+        <th>Time</th>
+      </tr>
+    </thead>
+    <tbody id="tableBody"></tbody>
+  </table>
+</div>
+
+<script>
+const API_URL = "https://script.google.com/macros/s/AKfycbx1zHewAE4C_GSicOvdMfayV6eK-0RMqPNgxoUVXrUGhU6r9OEWV_XxDWJkGFrt699X/exec";
+
+let fullData = [];
+let previousUsed = {};
+
+// Load data and update dashboard
+function loadData(){
+  fetch(API_URL+"?all=true")
+    .then(res=>res.json())
+    .then(data=>{
+      if(!Array.isArray(data) || data.length < 2) return;
+
+      // Live alerts
+      for(let i=1;i<data.length;i++){
+        let row = data[i];
+        let id = row[0];
+        let used = row[2] && row[2].toUpperCase() === "YES";
+        if(used && !previousUsed[id]){
+          showAlert(`✅ Ticket ${id} used!`, "green");
+        }
+        previousUsed[id] = used;
+      }
+
+      fullData = data;
+
+      let total = data.length-1;
+      let usedCount = 0;
+      for(let i=1;i<data.length;i++){
+        if(data[i][2] && data[i][2].toUpperCase() === "YES") usedCount++;
+      }
+
+      document.getElementById("total").innerText = total;
+      document.getElementById("used").innerText = usedCount;
+      document.getElementById("remaining").innerText = total - usedCount;
+
+      renderTable(data);
+    })
+    .catch(err => console.error("Error fetching tickets:", err));
+}
+
+// Render table
+function renderTable(data){
+  let table = "";
+  for(let i=1;i<data.length;i++){
+    let row = data[i];
+    let id = row[0] || "N/A";
+    let type = row[1] || "N/A";
+    let used = row[2] ? row[2].toUpperCase() : "NO";
+    let time = row[3] || "";
+    table += `<tr>
+      <td>${id}</td>
+      <td>${type}</td>
+      <td style="color:${used==="YES"?"green":"red"}">${used}</td>
+      <td>${formatSATime(time)}</td>
+    </tr>`;
+  }
+  document.getElementById("tableBody").innerHTML = table;
+}
+
+// Format SA time
+function formatSATime(time){
+  if(!time) return "";
+  let d=new Date(time);
+  return d.toLocaleString("en-ZA",{timeZone:"Africa/Johannesburg", hour:"2-digit", minute:"2-digit"});
+}
+
+// Alert popup
+function showAlert(msg, color="green"){
+  let box = document.createElement("div");
+  box.className = "alert";
+  box.style.background = color;
+  box.innerText = msg;
+  document.body.appendChild(box);
+  setTimeout(()=>box.remove(),3000);
+}
+
+// Export CSV
+function exportCSV(){
+  let rows = fullData.map(r=>r.join(",")).join("\n");
+  let blob = new Blob([rows], {type:'text/csv'});
+  let url = URL.createObjectURL(blob);
+  let a = document.createElement("a");
+  a.href = url; a.download = "tickets_report.csv";
+  a.click();
+}
+
+// Search filter
+document.getElementById("search").addEventListener("input", function(){
+  let value = this.value.toLowerCase();
+  let filtered = fullData.filter((row,index)=>{
+    if(index===0) return true;
+    return row[0] && row[0].toLowerCase().includes(value);
+  });
+  renderTable(filtered);
+});
+
+// Initial load + refresh
+loadData();
+setInterval(loadData,5000);
+</script>
+
+</body>
+</html>
